@@ -90,6 +90,8 @@ def write_env(root, cfg):
         f"BOT_TOKEN={cfg['bot_token']}",
         f"ALLOWED_USER_IDS={','.join(map(str, cfg['allowed_user_ids'])) or '*'}",
         *(f"{key}={cfg[key.lower()]}" for key in LIMITS),
+        "AUTO_UPDATE=true",
+        "UPDATE_INTERVAL_MIN=60",
         "",
     ]
     # Создаём файл атомарно, не предоставляя доступ другим пользователям.

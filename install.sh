@@ -180,9 +180,9 @@ if [[ $WITH_PM2 -eq 1 ]]; then
     fi
     # Не передаём секреты бота в окружение и сохранённый список процессов PM2.
     env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS \
-        "$PM2_BIN" startOrRestart ecosystem.config.cjs --only blur-photo
+        "$PM2_BIN" startOrRestart ecosystem.config.cjs
     env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS "$PM2_BIN" save
-    printf '\nУстановка завершена. Бот запущен через PM2.\nЛоги: %s logs blur-photo\n' "$PM2_BIN"
+    printf '\nУстановка завершена. Бот и автообновлятор запущены через PM2.\nЛоги: %s logs blur-photo\n' "$PM2_BIN"
 else
     printf '\nУстановка завершена. Ручной запуск: .venv/bin/python bot.py\n'
 fi

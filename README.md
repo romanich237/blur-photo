@@ -4,7 +4,7 @@
 
 **Telegram-бот для улучшения фотографий**
 
-[![Версия](https://img.shields.io/badge/version-1.0.3-2563eb)](VERSION)
+[![Версия](https://img.shields.io/badge/version-1.0.4-2563eb)](VERSION)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?logo=telegram&logoColor=white)](https://core.telegram.org/bots)
 
@@ -47,6 +47,8 @@ ALLOWED_USER_IDS=123456789
 MAX_FILE_MB=10
 MAX_IMAGE_PIXELS=16000000
 WORKERS=2
+AUTO_UPDATE=true
+UPDATE_INTERVAL_MIN=60
 ```
 
 `ALLOWED_USER_IDS` — ID через запятую или `*` для общего доступа. Файл `.env` не попадает в Git и сохраняется при обновлении. Настройки из старого `config.json` переносятся при первом запуске установщика.
@@ -72,12 +74,18 @@ pm2 stop blur-photo
 
 ## Обновление
 
+По умолчанию процесс `blur-photo-update` проверяет ветку `main` на GitHub каждые 60 минут. Интервал задаётся в `UPDATE_INTERVAL_MIN` (5–1440 минут). Для отключения установи `AUTO_UPDATE=false` в `.env`.
+
+Ручная проверка:
+
 ```bash
-git pull --ff-only
-bash install.sh --skip-system
+bash update.sh
+pm2 logs blur-photo-update
 ```
 
-Для установки без PM2 добавь `--no-pm2`.
+Обновление пропускается при локальных изменениях; при ошибке проверки выполняется попытка отката к предыдущей версии. `.env` не перезаписывается.
+
+Для обновления без PM2: `bash update.sh --no-pm2` (перезапусти бота вручную).
 
 ---
 
