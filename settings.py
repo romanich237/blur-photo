@@ -1,4 +1,4 @@
-"""Read and securely create the local configuration without executing shell code."""
+"""Чтение и безопасное создание локальных настроек без выполнения команд из .env."""
 import getpass
 import json
 import os
@@ -19,10 +19,12 @@ LIMITS = {
 
 
 def valid_token(token):
+    """Проверяет формат токена Telegram без обращения к сети."""
     return isinstance(token, str) and TOKEN_RE.fullmatch(token) is not None
 
 
 def parse_ids(value):
+    """Разбирает список разрешённых Telegram ID; звёздочка означает общий доступ."""
     if value == "*":
         return []
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]+(?:\s*,\s*[0-9]+)*", value.strip()):
@@ -34,6 +36,7 @@ def parse_ids(value):
 
 
 def legacy_values(root):
+    """Читает параметры старой конфигурации JSON для переноса в .env."""
     path = root / "config.json"
     if not path.exists():
         return {}
@@ -56,9 +59,10 @@ def legacy_values(root):
 
 
 def read_config(root=ROOT, environ=None):
+    """Объединяет источники настроек и проверяет допустимые значения."""
     environ = os.environ if environ is None else environ
     env_path = root / ".env"
-    # The local file wins over stale environment variables retained by PM2.
+    # Настройки из .env имеют приоритет над устаревшими переменными PM2.
     values = {} if env_path.exists() else legacy_values(root)
     values.update({key: environ[key] for key in ("BOT_TOKEN", "ALLOWED_USER_IDS", *LIMITS) if key in environ})
     if env_path.exists():
@@ -80,6 +84,7 @@ def read_config(root=ROOT, environ=None):
 
 
 def write_env(root, cfg):
+    """Создаёт защищённый файл .env без перезаписи существующей конфигурации."""
     lines = [
         "# Blur Photo — локальная конфигурация (не публикуй этот файл).",
         f"BOT_TOKEN={cfg['bot_token']}",
@@ -87,7 +92,7 @@ def write_env(root, cfg):
         *(f"{key}={cfg[key.lower()]}" for key in LIMITS),
         "",
     ]
-    # Atomically publish the file without ever making it world-readable.
+    # Создаём файл атомарно, не предоставляя доступ другим пользователям.
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, prefix=".env.",
                                      delete=False) as temp:
         path = Path(temp.name)
@@ -101,9 +106,10 @@ def write_env(root, cfg):
 
 
 def configure(root=ROOT):
+    """Сохраняет текущие настройки или запрашивает данные для первоначальной установки."""
     env_path = root / ".env"
     if env_path.exists():
-        # Never overwrite existing configuration, even on repeated install.
+        # Не перезаписываем существующие настройки при повторной установке.
         read_config(root, {})
         env_path.chmod(0o600)
         print("Существующий .env сохранён.")
@@ -142,6 +148,6 @@ if __name__ == "__main__":
     try:
         configure()
     except (ValueError, OSError, EOFError, KeyboardInterrupt) as exc:
-        # Never print arbitrary exception text (the configuration may contain a token).
+        # Не выводим текст исключения: в конфигурации может находиться токен.
         print(f"Не удалось настроить .env ({type(exc).__name__}). Проверь формат и права файла; для неинтерактивной установки создай .env из .env.example.", file=sys.stderr)
         sys.exit(1)

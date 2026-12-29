@@ -1,11 +1,11 @@
-# Local configuration and credentials
+# Локальные настройки и секреты
 .env
 .env.*
 !.env.example
 config.json
 *.token
 
-# Virtual environments / Python caches
+# Виртуальные окружения и кэш Python
 .venv/
 venv/
 __pycache__/
@@ -14,7 +14,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Private local tests and image samples
+# Локальные тесты и образцы изображений
 tests/
 test/
 samples/
@@ -25,11 +25,11 @@ output/
 logs/
 *.log
 
-# Editor and OS files
+# Файлы редакторов и операционной системы
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 
-# Local PM2 runtime
+# Локальная установка PM2
 .pm2-runtime/

@@ -1,4 +1,4 @@
-// Configuration contains no credentials: the Python process reads .env itself.
+// Конфигурация не содержит секретов: Python самостоятельно читает .env.
 const path = require('node:path');
 module.exports = {
   apps: [{

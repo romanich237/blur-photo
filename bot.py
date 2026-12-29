@@ -1,4 +1,4 @@
-"""Blur Photo Telegram bot."""
+"""Обработчики и запуск Telegram-бота Blur Photo."""
 import asyncio
 from contextlib import suppress
 import logging
@@ -19,6 +19,7 @@ LOG = logging.getLogger("blur-photo")
 
 
 def allowed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Проверяет, разрешён ли пользователю доступ к боту в личном чате."""
     cfg = context.application.bot_data["config"]
     user, chat = update.effective_user, update.effective_chat
     return bool(user and chat and chat.type == ChatType.PRIVATE and
@@ -26,6 +27,7 @@ def allowed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
 
 
 def help_text(mode: str = "auto") -> str:
+    """Формирует справку с текущим режимом обработки и списком команд."""
     return (f"Blur Photo {VERSION}\n\n"
             "Отправь фотографию или изображение файлом. Обработка выполняется локально.\n"
             f"Текущий режим: {MODES[mode]}\n\n"
@@ -40,12 +42,14 @@ def help_text(mode: str = "auto") -> str:
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Отправляет пользователю справку о возможностях бота."""
     if not allowed(update, context):
         return
     await update.effective_message.reply_text(help_text(context.user_data.get("mode", "auto")))
 
 
 async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Сохраняет выбранный пользователем режим обработки."""
     if not allowed(update, context):
         return
     mode = update.effective_message.text.split()[0].split("@")[0].removeprefix("/")
@@ -54,6 +58,7 @@ async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Загружает изображение, проверяет лимиты, обрабатывает и отправляет результат."""
     if not allowed(update, context):
         return
     msg = update.effective_message
@@ -66,7 +71,7 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     mode = context.user_data.get("mode", "auto")
     state = await msg.reply_text("Обрабатываю изображение…")
     try:
-        # Concurrency is bounded by the application's concurrent_updates setting.
+        # Число одновременных обработчиков ограничено параметром concurrent_updates.
         remote = await context.bot.get_file(source.file_id)
         data = await remote.download_as_bytearray()
         if len(data) > max_bytes:
@@ -80,12 +85,13 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     except (ValueError, UnidentifiedImageError, Image.DecompressionBombError):
         await state.edit_text("Не удалось обработать файл. Проверь формат (JPG, PNG, WebP), размер и разрешение.")
     except Exception as exc:
-        # Never log exception text or request URLs that could contain a bot token.
+        # Не записываем текст исключений и адреса запросов: они могут содержать токен.
         LOG.warning("Обработка не завершена: %s", type(exc).__name__)
         await state.edit_text("Ошибка обработки или отправки. Попробуй ещё раз.")
 
 
 async def post_init(app: Application) -> None:
+    """Регистрирует команды бота в меню Telegram после инициализации."""
     await app.bot.set_my_commands([
         BotCommand("start", "Запустить бота"),
         *(BotCommand(key, label) for key, label in MODES.items()),
@@ -94,12 +100,14 @@ async def post_init(app: Application) -> None:
 
 
 async def handle_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Записывает тип ошибки Telegram в журнал, не раскрывая секреты."""
     LOG.warning("Ошибка Telegram: %s", type(context.error).__name__)
 
 
 def main() -> None:
+    """Загружает настройки, регистрирует обработчики и запускает опрос Telegram."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
-    # HTTP client logs may include Telegram API credentials in URLs.
+    # В логах HTTP-клиента адреса запросов могут содержать токен Telegram.
     for name in ("httpx", "httpcore", "telegram", "telegram.ext"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
     try:

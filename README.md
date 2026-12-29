@@ -4,7 +4,7 @@
 
 **Telegram-бот для улучшения фотографий**
 
-[![Версия](https://img.shields.io/badge/version-1.0.2-2563eb)](VERSION)
+[![Версия](https://img.shields.io/badge/version-1.0.3-2563eb)](VERSION)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?logo=telegram&logoColor=white)](https://core.telegram.org/bots)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Blur Photo on Linux without Docker.
+# Установка Blur Photo на Linux без Docker.
 set -Eeuo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -7,6 +7,7 @@ SKIP_SYSTEM=0
 WITH_OPENCV=1
 WITH_PM2=1
 
+# Выводит справку по параметрам установщика.
 usage() {
     cat <<'HELP'
 Использование: bash install.sh [--skip-system] [--without-opencv] [--no-pm2]
@@ -27,7 +28,9 @@ for arg in "$@"; do
     esac
 done
 
+# Выводит сообщение об ошибке и завершает установку.
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+# Проверяет наличие команды в PATH.
 has() { command -v "$1" >/dev/null 2>&1; }
 
 [[ "$(uname -s)" == Linux ]] || die 'Этот установщик предназначен для Linux.'
@@ -37,6 +40,7 @@ if [[ -r /etc/os-release ]]; then
 fi
 printf '\nBlur Photo %s — установка\nСистема: %s\n' "$(cat VERSION)" "${PRETTY_NAME:-Linux}"
 
+# Выполняет команду с правами root через sudo или doas при необходимости.
 as_root() {
     if [[ $EUID -eq 0 ]]; then
         "$@"
@@ -49,6 +53,7 @@ as_root() {
     fi
 }
 
+# Ищет установленный интерпретатор Python версии 3.10 или новее.
 find_python() {
     local candidate
     for candidate in "${PYTHON_BIN:-python3}" python3.14 python3.13 python3.12 python3.11 python3.10; do
@@ -60,8 +65,9 @@ find_python() {
     return 1
 }
 
+# Устанавливает системные зависимости через доступный менеджер пакетов.
 install_packages() {
-    # Detect the real package manager rather than rely on a list of distro names.
+    # Определяем менеджер пакетов, а не название дистрибутива.
     if has apt-get; then
         as_root apt-get update
         as_root apt-get install -y python3 python3-venv python3-pip ca-certificates
@@ -76,7 +82,7 @@ install_packages() {
             as_root yum install -y python3.11 python3.11-pip || die 'Нужен Python 3.10+ из поддерживаемого репозитория.'
         fi
     elif has pacman; then
-        # Avoid partial upgrades on Arch; use an already up-to-date system.
+        # Избегаем частичного обновления Arch: используем актуальные системные пакеты.
         as_root pacman -S --needed --noconfirm python python-pip ca-certificates
     elif has zypper; then
         as_root zypper --non-interactive install python3 python3-pip ca-certificates
@@ -116,7 +122,7 @@ fi
 .venv/bin/python -c 'import sys; sys.exit(not (sys.version_info >= (3, 10)))' ||
     die 'Существующее .venv использует старый Python. Переименуй .venv и запусти установщик снова.'
 
-# Packages are installed only to the project venv, not system Python.
+# Устанавливаем зависимости в окружение проекта, не затрагивая системный Python.
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
 if [[ $WITH_OPENCV -eq 1 ]]; then
@@ -125,10 +131,11 @@ if [[ $WITH_OPENCV -eq 1 ]]; then
     fi
 fi
 
-# Prompt securely on first install; existing .env is never overwritten.
+# Запрашиваем данные при первой установке, не перезаписывая существующий .env.
 .venv/bin/python settings.py
 .venv/bin/python -c 'import telegram, PIL; import image_processing; print("Обработка:", "OpenCV + Pillow" if image_processing.cv2 is not None else "Pillow")'
 
+# Устанавливает Node.js и npm для работы PM2.
 install_node() {
     if has apt-get; then
         as_root apt-get install -y nodejs npm
@@ -156,7 +163,7 @@ install_node() {
 }
 
 if [[ $WITH_PM2 -eq 1 ]]; then
-    # Prefer an existing PM2, otherwise install it locally (no global npm writes).
+    # Используем имеющийся PM2 или устанавливаем его локально без глобальных изменений npm.
     if has pm2; then
         PM2_BIN="$(command -v pm2)"
     else
@@ -171,7 +178,7 @@ if [[ $WITH_PM2 -eq 1 ]]; then
             npm install --prefix "$PWD/.pm2-runtime" --no-save --no-audit --no-fund pm2@6
         fi
     fi
-    # Do not place application credentials in PM2's process environment/dump.
+    # Не передаём секреты бота в окружение и сохранённый список процессов PM2.
     env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS \
         "$PM2_BIN" startOrRestart ecosystem.config.cjs --only blur-photo
     env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS "$PM2_BIN" save

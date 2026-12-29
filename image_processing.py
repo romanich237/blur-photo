@@ -1,4 +1,4 @@
-"""Local enhancement of images; never claims to recover missing information."""
+"""Локальное улучшение изображений без попыток выдать утраченные данные за оригинал."""
 
 from io import BytesIO
 
@@ -20,6 +20,7 @@ MODES = {
 
 
 def open_image(data: bytes, max_pixels: int) -> Image.Image:
+    """Открывает изображение из памяти, проверяет формат и разрешение, учитывает ориентацию EXIF."""
     with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as source:
         if source.width * source.height > max_pixels:
             raise ValueError("Слишком большое разрешение изображения.")
@@ -29,17 +30,20 @@ def open_image(data: bytes, max_pixels: int) -> Image.Image:
 
 
 def sharpen(image: Image.Image) -> Image.Image:
+    """Повышает резкость с помощью фильтра нерезкой маски."""
     return image.filter(ImageFilter.UnsharpMask(radius=1.6, percent=125, threshold=4))
 
 
 def denoise(image: Image.Image) -> Image.Image:
+    """Снижает шум через OpenCV или медианный фильтр Pillow."""
     if cv2 is not None and np is not None:
-        # A small bilateral filter preserves more edges than a Gaussian blur.
+        # Билатеральный фильтр сохраняет границы объектов лучше гауссова размытия.
         return Image.fromarray(cv2.bilateralFilter(np.asarray(image), 5, 28, 28))
     return image.filter(ImageFilter.MedianFilter(size=3))
 
 
 def contrast(image: Image.Image) -> Image.Image:
+    """Корректирует локальный контраст через OpenCV или общий контраст через Pillow."""
     if cv2 is not None and np is not None:
         lab = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2LAB)
         lab[:, :, 0] = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8)).apply(lab[:, :, 0])
@@ -48,6 +52,7 @@ def contrast(image: Image.Image) -> Image.Image:
 
 
 def process(data: bytes, mode: str, max_pixels: int) -> BytesIO:
+    """Применяет выбранный режим и возвращает готовое JPEG-изображение в памяти."""
     image = open_image(data, max_pixels)
     if mode == "auto":
         result = sharpen(contrast(image))
