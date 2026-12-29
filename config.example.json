@@ -1,7 +1,0 @@
-{
-  "bot_token": "TOKEN_FROM_BOTFATHER",
-  "allowed_user_ids": [],
-  "max_file_mb": 10,
-  "max_image_pixels": 16000000,
-  "workers": 2
-}

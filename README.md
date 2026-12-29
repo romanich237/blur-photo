@@ -4,7 +4,7 @@
 
 **Telegram-бот для локального улучшения фотографий**
 
-[![Версия](https://img.shields.io/badge/version-1.0.0-2563eb)](VERSION)
+[![Версия](https://img.shields.io/badge/version-1.0.1-2563eb)](VERSION)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?logo=telegram&logoColor=white)](https://core.telegram.org/bots)
 [![Linux](https://img.shields.io/badge/Linux-no%20Docker-FCC624?logo=linux&logoColor=black)](#установка)
@@ -65,7 +65,11 @@ cd blur-photo
 bash install.sh
 ```
 
-Установщик создаёт изолированное окружение `.venv` и копирует пример конфигурации, не перезаписывая существующий файл.
+При первой установке скрипт запросит токен от @BotFather (ввод скрыт) и твой Telegram ID. Можно указать несколько ID через запятую или `*` для публичного доступа.
+
+Установщик создаёт `.venv`, сохраняет настройки в закрытый файл `.env` с правами `600`, устанавливает PM2 при необходимости и запускает бота. Если PM2 не установлен глобально, он будет размещён локально в `.pm2-runtime/`. Для запуска через PM2 нужны Node.js и npm: установщик попробует установить их через менеджер пакетов.
+
+Повторный запуск не перезаписывает существующий `.env`.
 
 Для систем, где Python уже установлен, или без прав root:
 
@@ -81,45 +85,66 @@ bash install.sh --without-opencv
 
 На Arch перед установкой желательно иметь полностью обновлённую систему. На NixOS можно подготовить окружение через `nix shell nixpkgs#python312 nixpkgs#python312Packages.pip` и затем использовать `--skip-system --without-opencv` (в отдельных окружениях может понадобиться настройка нативных библиотек).
 
+Если PM2 не требуется:
+
+```bash
+bash install.sh --no-pm2
+```
+
 ## Настройки
 
 1. Создай бота через [@BotFather](https://t.me/BotFather).
-2. Открой `config.json` и укажи токен:
+2. Запусти `bash install.sh` и введи токен и Telegram ID.
+3. При необходимости измени настройки через `nano .env`.
 
-```json
-{
-  "bot_token": "TOKEN_FROM_BOTFATHER",
-  "allowed_user_ids": [],
-  "max_file_mb": 10,
-  "max_image_pixels": 16000000,
-  "workers": 2
-}
+```dotenv
+BOT_TOKEN=TOKEN_FROM_BOTFATHER
+ALLOWED_USER_IDS=123456789
+MAX_FILE_MB=10
+MAX_IMAGE_PIXELS=16000000
+WORKERS=2
 ```
 
 | Параметр | Значение |
 | :--- | :--- |
-| `bot_token` | Токен бота. Переменная окружения `BOT_TOKEN` имеет приоритет |
-| `allowed_user_ids` | Список разрешённых Telegram ID; пустой список — доступ для всех |
-| `max_file_mb` | Лимит загрузки, от 1 до 19 МБ |
-| `max_image_pixels` | Лимит количества пикселей исходника и результата, от 10 000 до 25 000 000 |
-| `workers` | Число одновременных обработчиков, от 1 до 4 |
+| `BOT_TOKEN` | Токен бота от BotFather |
+| `ALLOWED_USER_IDS` | Один или несколько положительных Telegram ID через запятую; `*` — доступ для всех |
+| `MAX_FILE_MB` | Лимит загрузки, от 1 до 19 МБ |
+| `MAX_IMAGE_PIXELS` | Лимит количества пикселей исходника и результата, от 10 000 до 25 000 000 |
+| `WORKERS` | Число одновременных обработчиков, от 1 до 4 |
 
-Конфигурация, токены, фотографии в локальных служебных папках и папка `tests/` исключены из Git.
+Файл `.env` имеет приоритет над переменными окружения; это позволяет изменять настройки без сохранения секретов в PM2. Для неинтерактивной установки заранее создай `.env` по образцу `.env.example`.
+
+При обновлении со старой версии установщик перенесёт настройки из `config.json`, если `.env` ещё не существует. Старый файл не удаляется автоматически: после проверки его можно удалить.
+
+Локальные настройки, токены, фотографии, служебные папки и `tests/` исключены из Git.
 
 ## Запуск
 
-Вручную:
+По умолчанию установщик автоматически запускает или перезапускает бота через PM2 и выполняет сохранение списка процессов.
+
+Если PM2 уже установлен глобально:
+
+```bash
+pm2 status
+pm2 logs blur-photo
+pm2 restart blur-photo
+pm2 stop blur-photo
+```
+
+Если PM2 установлен локально скриптом, используй вместо `pm2`:
+
+```bash
+./.pm2-runtime/node_modules/.bin/pm2 status
+./.pm2-runtime/node_modules/.bin/pm2 logs blur-photo
+```
+
+Чтобы настроить автозапуск после перезагрузки сервера, выполни `pm2 startup` (или ту же команду с локальным путём к PM2) и следуй выведенной инструкции, затем `pm2 save`. Сам установщик не меняет системные службы.
+
+При установке с `--no-pm2` запусти бота вручную:
 
 ```bash
 .venv/bin/python bot.py
-```
-
-Если на сервере уже установлен PM2:
-
-```bash
-pm2 start bot.py --name blur-photo --interpreter "$(pwd)/.venv/bin/python"
-pm2 save
-pm2 logs blur-photo
 ```
 
 Открой бота в Telegram, отправь `/start`, выбери режим и пришли фото. Для сохранения максимума исходных деталей загружай его **файлом**, а не обычной фотографией.
@@ -129,10 +154,9 @@ pm2 logs blur-photo
 ```bash
 git pull --ff-only
 bash install.sh --skip-system
-pm2 restart blur-photo
 ```
 
-Если PM2 не используется, останови текущий процесс и запусти бота вручную заново.
+Установщик сохранит настройки и перезапустит процесс PM2. Если PM2 не используется, добавь `--no-pm2` и самостоятельно перезапусти бота.
 
 ## Структура
 
@@ -140,7 +164,9 @@ pm2 restart blur-photo
 blur-photo/
 ├── bot.py                    # Telegram-бот
 ├── image_processing.py        # Локальная обработка изображений
-├── config.example.json        # Пример настроек
+├── settings.py                # Чтение и настройка .env
+├── .env.example               # Пример настроек
+├── ecosystem.config.cjs       # Конфигурация PM2
 ├── requirements.txt           # Основные зависимости
 ├── requirements-opencv.txt    # Дополнительный OpenCV
 ├── install.sh                 # Установщик Linux

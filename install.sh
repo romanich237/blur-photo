@@ -5,12 +5,14 @@ set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 SKIP_SYSTEM=0
 WITH_OPENCV=1
+WITH_PM2=1
 
 usage() {
     cat <<'HELP'
-Использование: bash install.sh [--skip-system] [--without-opencv]
+Использование: bash install.sh [--skip-system] [--without-opencv] [--no-pm2]
   --skip-system    Не устанавливать системные пакеты (нужен Python 3.10+).
   --without-opencv Установить только базовую обработку Pillow.
+  --no-pm2         Только установить и настроить, не запускать через PM2.
   --help           Показать справку.
 HELP
 }
@@ -19,6 +21,7 @@ for arg in "$@"; do
     case "$arg" in
         --skip-system) SKIP_SYSTEM=1 ;;
         --without-opencv) WITH_OPENCV=0 ;;
+        --no-pm2) WITH_PM2=0 ;;
         --help|-h) usage; exit 0 ;;
         *) echo "Неизвестный параметр: $arg" >&2; usage; exit 2 ;;
     esac
@@ -122,9 +125,57 @@ if [[ $WITH_OPENCV -eq 1 ]]; then
     fi
 fi
 
-if [[ ! -e config.json ]]; then
-    (umask 077; cp config.example.json config.json)
-fi
-
+# Prompt securely on first install; existing .env is never overwritten.
+.venv/bin/python settings.py
 .venv/bin/python -c 'import telegram, PIL; import image_processing; print("Обработка:", "OpenCV + Pillow" if image_processing.cv2 is not None else "Pillow")'
-printf '\nУстановка завершена.\n1. Укажи токен BotFather в config.json.\n2. Запусти: .venv/bin/python bot.py\n'
+
+install_node() {
+    if has apt-get; then
+        as_root apt-get install -y nodejs npm
+    elif has dnf; then
+        as_root dnf install -y nodejs npm
+    elif has yum; then
+        as_root yum install -y nodejs npm
+    elif has pacman; then
+        as_root pacman -S --needed --noconfirm nodejs npm
+    elif has zypper; then
+        as_root zypper --non-interactive install nodejs-default npm-default
+    elif has apk; then
+        as_root apk add nodejs npm
+    elif has xbps-install; then
+        as_root xbps-install -Sy nodejs
+    elif has eopkg; then
+        as_root eopkg install -y nodejs
+    elif has emerge; then
+        as_root emerge --ask=n net-libs/nodejs
+    elif has urpmi; then
+        as_root urpmi --auto nodejs npm
+    else
+        return 1
+    fi
+}
+
+if [[ $WITH_PM2 -eq 1 ]]; then
+    # Prefer an existing PM2, otherwise install it locally (no global npm writes).
+    if has pm2; then
+        PM2_BIN="$(command -v pm2)"
+    else
+        PM2_BIN="$PWD/.pm2-runtime/node_modules/.bin/pm2"
+        if ! has node || ! has npm; then
+            if [[ $SKIP_SYSTEM -eq 0 ]]; then
+                install_node || die 'Не удалось установить Node.js/npm. Установи их вручную или повтори с --no-pm2.'
+            fi
+        fi
+        has node && has npm || die 'Для PM2 нужны Node.js и npm. Установи их вручную или используй --no-pm2.'
+        if [[ ! -x "$PM2_BIN" ]]; then
+            npm install --prefix "$PWD/.pm2-runtime" --no-save --no-audit --no-fund pm2@6
+        fi
+    fi
+    # Do not place application credentials in PM2's process environment/dump.
+    env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS \
+        "$PM2_BIN" startOrRestart ecosystem.config.cjs --only blur-photo
+    env -u BOT_TOKEN -u ALLOWED_USER_IDS -u MAX_FILE_MB -u MAX_IMAGE_PIXELS -u WORKERS "$PM2_BIN" save
+    printf '\nУстановка завершена. Бот запущен через PM2.\nЛоги: %s logs blur-photo\n' "$PM2_BIN"
+else
+    printf '\nУстановка завершена. Ручной запуск: .venv/bin/python bot.py\n'
+fi

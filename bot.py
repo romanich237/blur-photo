@@ -1,9 +1,7 @@
 """Blur Photo Telegram bot."""
 import asyncio
 from contextlib import suppress
-import json
 import logging
-import os
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
@@ -13,29 +11,11 @@ from telegram.error import TelegramError
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from image_processing import MODES, process
+from settings import read_config
 
 ROOT = Path(__file__).resolve().parent
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 LOG = logging.getLogger("blur-photo")
-
-
-def read_config() -> dict:
-    path = ROOT / "config.json"
-    cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    cfg["bot_token"] = os.environ.get("BOT_TOKEN") or cfg.get("bot_token")
-    if not isinstance(cfg["bot_token"], str) or not cfg["bot_token"].strip() or cfg["bot_token"] == "TOKEN_FROM_BOTFATHER":
-        raise ValueError("Укажи bot_token в config.json или переменную BOT_TOKEN.")
-    cfg.setdefault("allowed_user_ids", [])
-    cfg.setdefault("max_file_mb", 10)
-    cfg.setdefault("max_image_pixels", 16000000)
-    cfg.setdefault("workers", 2)
-    if (not isinstance(cfg["allowed_user_ids"], list)
-            or any(type(uid) is not int or uid <= 0 for uid in cfg["allowed_user_ids"])):
-        raise ValueError("allowed_user_ids должен быть списком положительных целых ID.")
-    for key, low, high in (("max_file_mb", 1, 19), ("max_image_pixels", 10000, 25000000), ("workers", 1, 4)):
-        if type(cfg[key]) is not int or not low <= cfg[key] <= high:
-            raise ValueError(f"{key}: допустимое значение от {low} до {high}.")
-    return cfg
 
 
 def allowed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -125,7 +105,7 @@ def main() -> None:
     try:
         cfg = read_config()
     except (OSError, ValueError, TypeError) as exc:
-        raise SystemExit(f"Ошибка конфигурации: {type(exc).__name__}. Проверь config.json и config.example.json.") from None
+        raise SystemExit(f"Ошибка конфигурации: {type(exc).__name__}. Проверь .env и .env.example.") from None
     try:
         app = (Application.builder().token(cfg["bot_token"]).concurrent_updates(cfg["workers"])
                .post_init(post_init).build())
